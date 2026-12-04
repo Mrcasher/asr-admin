@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdSense Ready: Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#e9eef2;--panel:#fff;--ink:#14212b;--muted:#586774;--line:#d5dde4;--accent:#0b6e6e;--bad:#b3261e;--warn:#9a6700;--good:#1a7f4b}
+@media (prefers-color-scheme:dark){:root{--bg:#0e151b;--panel:#16202a;--ink:#e6edf2;--muted:#93a2af;--line:#2a3743;--accent:#4fb8b8;--bad:#f07a72;--warn:#e0a63a;--good:#4cc38a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
+nav{display:flex;gap:4px;margin-bottom:16px}
+nav button{background:none;border:0;padding:8px 14px;border-radius:6px;color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+nav button.on{background:var(--panel);color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--muted)}
+input,select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;margin-top:3px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button.btn{padding:8px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button.btn.ghost{background:transparent;color:var(--accent)}
+button.btn.danger{background:transparent;border-color:var(--bad);color:var(--bad)}
+button.sm{padding:4px 9px;font-size:12px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:860px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+.pill.active{color:var(--good);border-color:var(--good)}.pill.disabled,.pill.expired{color:var(--bad);border-color:var(--bad)}
+.pill.pro{background:var(--accent);border-color:var(--accent);color:#fff}
+.sw{display:flex;align-items:center;gap:10px;padding:8px 0}
+.sw input{width:auto;margin:0}
+.note{color:var(--muted);font-size:12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:6px;display:none;z-index:9}
+.login{max-width:340px;margin:12vh auto}
+.newkey{border-left:3px solid var(--good);padding:8px 12px;margin-top:12px;background:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.empty{color:var(--muted);padding:18px 0}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ---- Fill these two values (Supabase > Project Settings > API) ----------
+const SUPABASE_URL = "https://wqhbxzsjqtjqpnfhhwry.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_nD6yl06eCTwqlAMCFhh9gA_-u57uzntsb_publishable_nD6yl06eCTwqlAMCFhh9gA_-u57uznt";   // the anon/public key is safe here
+// -------------------------------------------------------------------------
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const root = $("#root");
+let view = "users";
+
+function toast(m) { const t = $("#toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 2600); }
+const fmt = (d) => (d ? new Date(d).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+const fmtDay = (d) => (d ? new Date(d).toLocaleDateString([], { dateStyle: "medium" }) : "no expiry");
+
+// ---- Auth -------------------------------------------------------------
+function loginView(msg = "") {
+  root.innerHTML = `<form class="login panel" id="lf">
+    <h1>Admin sign in</h1><p class="note">Use the account you made in Supabase Authentication.</p>
+    ${msg ? `<p style="color:var(--bad)">${esc(msg)}</p>` : ""}
+    <label>Email<input type="email" name="email" required autocomplete="username"></label><br>
+    <label>Password<input type="password" name="password" required autocomplete="current-password"></label><br>
+    <button class="btn" style="width:100%">Sign in</button></form>`;
+  $("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const { error } = await sb.auth.signInWithPassword({ email: f.get("email"), password: f.get("password") });
+    error ? loginView(error.message) : start();
+  };
+}
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return loginView();
+  const { data } = await sb.from("admins").select("user_id").maybeSingle();
+  if (!data) {
+    root.innerHTML = `<div class="login panel"><h1>Not an admin</h1><p>This account is signed in but is not in the admins table. Run the insert statement at the bottom of schema.sql in the Supabase SQL Editor.</p><button class="btn ghost" id="so">Sign out</button></div>`;
+    $("#so").onclick = async () => { await sb.auth.signOut(); loginView(); };
+    return;
+  }
+  shell();
+}
+
+function shell() {
+  root.innerHTML = `<header><h1>AdSense Ready: Admin</h1><button class="btn ghost sm" id="so">Sign out</button></header>
+  <main><nav>${[["users", "Users"], ["settings", "Settings"], ["activity", "Activity"]].map(([k, t]) => `<button data-v="${k}" class="${k === view ? "on" : ""}">${t}</button>`).join("")}</nav><div id="body"></div></main>`;
+  $("#so").onclick = async () => { await sb.auth.signOut(); loginView(); };
+  root.querySelectorAll("nav button").forEach((b) => (b.onclick = () => { view = b.dataset.v; shell(); }));
+  ({ users: usersView, settings: settingsView, activity: activityView })[view]();
+}
+
+// ---- Users ------------------------------------------------------------
+const makeKey = () => {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(12));
+  const s = [...b].map((x) => A[x % A.length]).join("");
+  return `ASR-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
+};
+const statusOf = (l) => (l.status !== "active" ? "disabled" : l.expires_at && new Date(l.expires_at) < new Date() ? "expired" : "active");
+
+async function usersView() {
+  const body = $("#body");
+  body.innerHTML = `<p class="note">Loading...</p>`;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [L, D, U] = await Promise.all([
+    sb.from("licenses").select("*").order("created_at", { ascending: false }),
+    sb.from("devices").select("license_id,last_seen"),
+    sb.from("usage_log").select("license_id").eq("action", "scan").gte("created_at", today.toISOString()),
+  ]);
+  if (L.error) return (body.innerHTML = `<p style="color:var(--bad)">${esc(L.error.message)}</p>`);
+  const devs = {}, seen = {}, scans = {};
+  (D.data || []).forEach((d) => { devs[d.license_id] = (devs[d.license_id] || 0) + 1; if (!seen[d.license_id] || d.last_seen > seen[d.license_id]) seen[d.license_id] = d.last_seen; });
+  (U.data || []).forEach((u) => (scans[u.license_id] = (scans[u.license_id] || 0) + 1));
+
+  body.innerHTML = `
+  <div class="panel"><h2>Add user</h2>
+    <form id="nf"><div class="grid">
+      <label>Name<input name="name" required></label>
+      <label>Facebook / email<input name="contact"></label>
+      <label>Plan<select name="tier"><option value="free">Free</option><option value="pro">Pro</option></select></label>
+      <label>Expires on<input type="date" name="expires"></label>
+      <label>Max devices<input type="number" name="max" value="2" min="1" max="20"></label>
+      <label>Daily scans (blank = default)<input type="number" name="limit" min="0"></label>
+      <label>Notes<input name="notes"></label>
+    </div><div class="row" style="margin-top:12px"><button class="btn">Create key</button></div></form>
+    <div id="nk"></div></div>
+  <div class="panel"><h2>Users (${L.data.length})</h2>
+    ${L.data.length ? `<div class="tablewrap"><table><thead><tr><th>User</th><th>Key</th><th>Plan</th><th>Status</th><th>Expires</th><th>Devices</th><th>Scans today</th><th>Last seen</th><th></th></tr></thead><tbody>
+    ${L.data.map((l) => { const st = statusOf(l); return `<tr data-id="${l.id}">
+      <td><b>${esc(l.name)}</b><div class="note">${esc(l.contact || "")}${l.notes ? " | " + esc(l.notes) : ""}</div></td>
+      <td><code>${esc(l.key)}</code> <button class="btn ghost sm" data-a="copy" data-k="${esc(l.key)}">Copy</button></td>
+      <td><select data-a="tier"><option value="free" ${l.tier === "free" ? "selected" : ""}>Free</option><option value="pro" ${l.tier === "pro" ? "selected" : ""}>Pro</option></select></td>
+      <td><span class="pill ${st}">${st}</span></td>
+      <td><input type="date" data-a="exp" value="${l.expires_at ? l.expires_at.slice(0, 10) : ""}" aria-label="Expiry date"></td>
+      <td>${devs[l.id] || 0} / ${l.max_devices} <button class="btn ghost sm" data-a="reset">Reset</button></td>
+      <td>${scans[l.id] || 0}${l.daily_scan_limit != null ? " / " + l.daily_scan_limit : ""}</td>
+      <td class="note">${fmt(seen[l.id])}</td>
+      <td class="row"><button class="btn ghost sm" data-a="toggle">${l.status === "active" ? "Disable" : "Enable"}</button><button class="btn danger sm" data-a="del">Delete</button></td></tr>`; }).join("")}
+    </tbody></table></div>` : `<p class="empty">No users yet. Add your first one above.</p>`}</div>`;
+
+  $("#nf").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), key = makeKey();
+    const row = { key, name: f.get("name").trim(), contact: f.get("contact").trim() || null, tier: f.get("tier"),
+      expires_at: f.get("expires") ? new Date(f.get("expires") + "T23:59:59").toISOString() : null,
+      max_devices: Number(f.get("max")) || 2, daily_scan_limit: f.get("limit") === "" ? null : Number(f.get("limit")), notes: f.get("notes").trim() || null };
+    const { error } = await sb.from("licenses").insert(row);
+    if (error) return toast(error.message);
+    await usersView();
+    $("#nk").innerHTML = `<div class="newkey">Key created for <b>${esc(row.name)}</b>: <code>${key}</code> <button class="btn sm" id="ck">Copy key</button></div>`;
+    $("#ck").onclick = () => { navigator.clipboard.writeText(key); toast("Key copied"); };
+  };
+
+  body.onclick = async (e) => {
+    const b = e.target.closest("[data-a]"); if (!b || b.tagName === "SELECT" || b.tagName === "INPUT") return;
+    const id = b.closest("tr")?.dataset.id, a = b.dataset.a, row = L.data.find((x) => x.id === id);
+    if (a === "copy") { navigator.clipboard.writeText(b.dataset.k); return toast("Key copied"); }
+    if (a === "toggle") { const { error } = await sb.from("licenses").update({ status: row.status === "active" ? "disabled" : "active" }).eq("id", id); error ? toast(error.message) : (toast(row.status === "active" ? "User disabled" : "User enabled"), usersView()); }
+    if (a === "reset") { if (!confirm("Clear all registered devices for this key?")) return; const { error } = await sb.from("devices").delete().eq("license_id", id); error ? toast(error.message) : (toast("Devices reset"), usersView()); }
+    if (a === "del") { if (!confirm(`Delete ${row.name} and their key? This cannot be undone.`)) return; const { error } = await sb.from("licenses").delete().eq("id", id); error ? toast(error.message) : (toast("User deleted"), usersView()); }
+  };
+  body.onchange = async (e) => {
+    const t = e.target, a = t.dataset.a, id = t.closest("tr")?.dataset.id; if (!id) return;
+    let patch = null;
+    if (a === "tier") patch = { tier: t.value };
+    if (a === "exp") patch = { expires_at: t.value ? new Date(t.value + "T23:59:59").toISOString() : null };
+    if (!patch) return;
+    const { error } = await sb.from("licenses").update(patch).eq("id", id);
+    error ? toast(error.message) : (toast("Saved"), usersView());
+  };
+}
+
+// ---- Settings -----------------------------------------------------------
+async function settingsView() {
+  const body = $("#body");
+  const { data, error } = await sb.from("settings").select("key,value");
+  if (error) return (body.innerHTML = `<p style="color:var(--bad)">${esc(error.message)}</p>`);
+  const S = Object.fromEntries(data.map((r) => [r.key, r.value]));
+  const lim = { free_daily: 3, pro_daily: 50, ...(S.limits || {}) };
+  body.innerHTML = `<div class="panel"><h2>Global controls</h2><form id="sf">
+    <div class="sw"><input type="checkbox" id="ks" ${S.kill_switch === true ? "checked" : ""}><label for="ks" style="color:var(--ink)"><b>Pause the whole tool</b> (kill switch). Everyone sees the banner text and cannot scan.</label></div>
+    <div class="sw"><input type="checkbox" id="pe" ${S.pro_enabled !== false ? "checked" : ""}><label for="pe" style="color:var(--ink)"><b>Pro features on.</b> Untick to make every Pro key behave like Free.</label></div>
+    <div class="grid" style="margin-top:8px">
+      <label>Minimum extension version<input id="mv" value="${esc(S.min_version || "1.0.0")}"></label>
+      <label>Free scans per day<input id="fd" type="number" min="0" value="${lim.free_daily}"></label>
+      <label>Pro scans per day<input id="pd" type="number" min="0" value="${lim.pro_daily}"></label>
+    </div>
+    <label style="margin-top:10px">Banner message (shown in the popup)<input id="bn" value="${esc(S.banner || "")}"></label>
+    <label style="margin-top:10px">Scoring overrides (JSON, optional)<textarea id="sc" rows="5" spellcheck="false">${esc(JSON.stringify(S.scoring || {}, null, 2))}</textarea></label>
+    <p class="note">Example: {"thin_words": 600, "min_pages": 25, "weights": {"privacy": 15}}</p>
+    <button class="btn">Save settings</button></form></div>`;
+  $("#sf").onsubmit = async (e) => {
+    e.preventDefault();
+    let scoring; try { scoring = JSON.parse($("#sc").value || "{}"); } catch { return toast("Scoring JSON is not valid"); }
+    const now = new Date().toISOString();
+    const rows = [
+      { key: "kill_switch", value: $("#ks").checked }, { key: "pro_enabled", value: $("#pe").checked },
+      { key: "min_version", value: $("#mv").value.trim() }, { key: "banner", value: $("#bn").value.trim() },
+      { key: "limits", value: { free_daily: Number($("#fd").value), pro_daily: Number($("#pd").value) } },
+      { key: "scoring", value: scoring },
+    ].map((r) => ({ ...r, updated_at: now }));
+    const { error } = await sb.from("settings").upsert(rows);
+    toast(error ? error.message : "Settings saved");
+  };
+}
+
+// ---- Activity -------------------------------------------------------------
+async function activityView() {
+  const body = $("#body");
+  const { data, error } = await sb.from("usage_log").select("created_at,action,domain,score,detail,device_id,licenses(name)").order("created_at", { ascending: false }).limit(150);
+  if (error) return (body.innerHTML = `<p style="color:var(--bad)">${esc(error.message)}</p>`);
+  body.innerHTML = `<div class="panel"><h2>Latest activity</h2>${data.length ? `<div class="tablewrap"><table><thead><tr><th>When</th><th>User</th><th>Action</th><th>Site</th><th>Score</th><th>Detail</th><th>Device</th></tr></thead><tbody>
+  ${data.map((r) => `<tr><td class="note">${fmt(r.created_at)}</td><td>${esc(r.licenses?.name || "deleted user")}</td><td>${esc(r.action)}</td><td>${esc(r.domain || "")}</td><td>${r.score ?? ""}</td><td>${esc(r.detail || "")}</td><td><code>${esc((r.device_id || "").slice(0, 8))}</code></td></tr>`).join("")}
+  </tbody></table></div>` : `<p class="empty">No activity yet.</p>`}</div>`;
+}
+
+start();
+</script>
+</body>
+</html>
